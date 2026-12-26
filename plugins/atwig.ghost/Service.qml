@@ -10,6 +10,7 @@ import "Lines.js" as Lines
 // ゴースト：画面の右下で、ダチョウが地面に頭を入れて待つ。
 // 押すと頭を出し、すぐ上に小窓が開いて、その場で声で話せる。もう一度押すと終わる。
 // 呼ばなくても、ときどき自分からひとこと話す（Lines.js）。
+// 「ねえねえ」と声をかけても呼べる（ear.py）。入れたとき（ghost.sh ear）だけで、いつでも切れる。
 //
 // 声・サインイン・鍵は Webアプリ（ghost.atwig.xyz/corner）の中にある。
 // このプラグインが小窓から知るのは、窓の題の1語（聞いている、話している、など）だけ（Corner.js）。
@@ -120,6 +121,59 @@ Item {
     }
   }
 
+  // ── 耳（「ねえねえ」） ──
+
+  // ghost.sh ear で入れてあれば "on" か "off"。空なら入っていない
+  property string earing: ""
+  // 聞く用意ができているか
+  property bool earReady: false
+  // 続けて止まった回数。何度も止まるなら、あきらめて知らせる
+  property int earFalls: 0
+  readonly property string earHome: Quickshell.env("HOME") + "/.local/share/twig-omarchy/ghost-ear"
+  FileView {
+    id: earFile
+    path: Quickshell.env("HOME") + "/.local/state/twig-omarchy/ghost-ear"
+    printErrors: false
+    onLoaded: root.earing = text().trim()
+  }
+  function listenFor(on) {
+    if (!earing) return
+    earing = on ? "on" : "off"
+    earFalls = 0
+    earFile.setText(earing + "\n")
+  }
+  // 会話のあいだとロック中は、マイクを放して休む
+  Process {
+    id: ear
+    running: root.earing === "on" && !root.called && !root.locked && !earRest.running && root.earFalls < 4
+    command: [root.earHome + "/venv/bin/python", Qt.resolvedUrl("ear.py").toString().replace(/^file:\/\//, ""), root.earHome + "/model"]
+    stdout: SplitParser { onRead: function(word) { root.hear(word.trim()) } }
+    onExited: {
+      root.earReady = false
+      heard.stop()
+      if (root.earing !== "on" || root.called || root.locked) return
+      // 先に休みに入る（数を先に変えると、すぐ動き直そうとする）
+      earRest.restart()
+      root.earFalls++
+    }
+  }
+  Timer { id: earRest; interval: 10000 }
+  // 頭を上げて、言い終わるのを待っているあいだ
+  Timer { id: heard; interval: 6000 }
+  function hear(word) {
+    if (earing !== "on" || called || locked) return
+    if (word === "ready") {
+      earReady = true
+      earFalls = 0
+    } else if (word === "heard") {
+      fall()
+      heard.restart()
+    } else if (word === "call") {
+      heard.stop()
+      call()
+    }
+  }
+
   // ── ひとりごと ──
 
   // 空なら話す。日付ならその日は黙り、always ならずっと黙る
@@ -205,11 +259,13 @@ Item {
     fall()
     var quiet = isHushed()
     spoken = {
-      text: quiet ? "いまは黙っています。" : "なんでしょう。",
+      text: earing === "on" && earFalls >= 4 ? "耳がうまく動いていません。" : quiet ? "いまは黙っています。" : "なんでしょう。",
       leaves: true,
       choices: [{ label: "大きい画面で開く", run: function() { root.fall(); root.openPage() } }].concat(quiet
         ? [{ label: "また話して", run: function() { root.hush(""); root.mutter() } }]
-        : [{ label: "今日は静かに", run: function() { root.hush(root.today()) } }, { label: "ずっと静かに", run: function() { root.hush("always") } }])
+        : [{ label: "今日は静かに", run: function() { root.hush(root.today()) } }, { label: "ずっと静かに", run: function() { root.hush("always") } }]).concat(!earing ? []
+        : earing === "on" ? [{ label: "呼びかけを切る", run: function() { root.listenFor(false); root.say("はい。もう聞いていません。", "", true) } }]
+        : [{ label: "呼びかけを聞く", run: function() { root.listenFor(true); root.say("耳をすませておきます。", "", true) } }])
     }
   }
 
@@ -241,6 +297,13 @@ Item {
     function page(): string { root.openPage(); return "ok" }
     // いますぐ、ひとりごとを1つ
     function mutter(): string { if (!root.called) root.mutter(); return "ok" }
+    // 「ねえねえ」を聞く、聞かない（on / off）。いまの様子だけ知りたいときは status
+    function ear(turn: string): string {
+      if (!root.earing) return "入っていません（bash ghost.sh ear）"
+      if (turn === "on" || turn === "off") root.listenFor(turn === "on")
+      else if (turn !== "status") return "on / off / status"
+      return root.earing === "off" ? "off" : root.earFalls >= 4 ? "broken" : root.earReady ? "listening" : "resting"
+    }
     // 今日は黙る、ずっと黙る、また話す
     function quiet(until: string): string {
       if (["today", "always", "off"].indexOf(until) < 0) return "today / always / off"
@@ -251,7 +314,7 @@ Item {
 
   // ── ダチョウ ──
 
-  readonly property bool up: touch.containsMouse || linger.running || called || !!spoken
+  readonly property bool up: touch.containsMouse || linger.running || heard.running || called || !!spoken
 
   // いま見せているコマ。0が頭を入れた姿、最後が頭を出した姿。
   readonly property int last: 10

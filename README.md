@@ -105,8 +105,17 @@ omarchy restart shell
 ## 隅のゴースト
 
 - **呼ぶ：** ダチョウを左クリックするか、Super + Ctrl + G。すぐ上に小さな窓が出て、そのまま声で話せます。別のワークスペースに移っても付いてきます。もう一度で終わります。
+- **声で呼ぶ：** 「ねえねえ」と声をかけても呼べます。使うには、下の1行で足します。
 - **自分から話す：** 9時から22時のあいだに、40分から80分おきに1回。通知を止めているとき、全画面のとき、マイクや画面の共有を使っているとき、離席しているときは黙っています。
 - **静かにする：** 吹き出しの「しーっ」で、今日は黙ります。右クリックすると、「ずっと静かに」と「大きい画面で開く」も選べます。
+
+「ねえねえ」で呼べるようにするには（約65MBを取りに行きます。`sudo` は使いません）：
+
+```bash
+bash ~/twig-omarchy/plugins/ghost.sh ear && omarchy restart shell
+```
+
+聞き取るのはこのパソコンの中だけで、呼ばれるまで音はどこにも送りません。右クリックの「呼びかけを切る」で、いつでも止められます。
 
 くわしくは [plugins/atwig.ghost](plugins/atwig.ghost/README.md) にあります。
 
@@ -128,6 +137,7 @@ bash ~/twig-omarchy/uninstall.sh
 | キー | `bash ~/twig-omarchy/apps/keys.sh back` |
 | バーの左端 | `bash ~/twig-omarchy/plugins/home.sh back` |
 | 隅のゴースト（キーと小さい窓も） | `bash ~/twig-omarchy/plugins/ghost.sh back` |
+| 「ねえねえ」の耳だけ | `bash ~/twig-omarchy/plugins/ghost.sh ear back` |
 | Nostrの予定 | `python3 ~/twig-omarchy/calendar/calendar.py back` |
 
 日本語のClippy（`n.clippy-ja`）が動いていれば、同じ隅なので `ghost.sh` が休ませ、`back` で起こします。前から止めてあったときは、止まったままです。起こすには `omarchy plugin enable n.clippy-ja` を使います。
@@ -164,5 +174,7 @@ bash ~/twig-omarchy/plugins/ghost.sh
 [The Unlicense](LICENSE)（パブリックドメイン）。アイコン、絵、壁紙も同じです。
 
 例外は `plugins/atwig.ghost/Service.qml` で、[MIT](plugins/atwig.ghost/LICENSE) です。隅に置く窓の作りと受け口の形は [omarchy-clippy](https://github.com/jankeesvw/omarchy-clippy)（MIT、© 2026 Jankees van Woezik）を参考にしました。使うときや配るときは、このライセンスの文も一緒に残してください。
+
+「ねえねえ」の聞き取りに使うものは、このリポジトリには入れていません。`ghost.sh ear` が、配っているところから取りに行きます。[sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) は Apache-2.0、日本語のモデルは [Moonshine AI Community License](https://www.moonshine.ai/license) です。Powered by Moonshine AI。
 
 ワードマークの書体は [M PLUS Rounded 1c](https://fonts.google.com/specimen/M+PLUS+Rounded+1c)、壁紙の言葉は [Noto Sans CJK JP](https://github.com/notofonts/noto-cjk) です。どちらもSIL Open Font Licenseで、書体のファイルは入れていません。見本の画像に写っている画面は、[Omarchy](https://github.com/basecamp/omarchy)（MIT）のものです。

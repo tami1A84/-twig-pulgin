@@ -1,0 +1,7 @@
+# ear.py が使うもの。ghost.sh ear が、このとおりのものだけを入れる
+sherpa-onnx==2.0.4 \
+    --hash=sha256:95bdde099e4dceb73d8579ee4a3840d0493522434345b80408f12cd1e2137079 \
+    --hash=sha256:2995513aec4686ff2f47b50550a08455120543bf7093abdf69c0dc2aa13da901 \
+    --hash=sha256:2db83d51ffa329c96d5d8bfafcb75b8a09ad6867dc106f33c43198b2a9460d0b
+sherpa-onnx-core==2.0.4 \
+    --hash=sha256:085a997fd0d12f1b0dcc98c72dfeed8127be31d88399fb28122c524cb4585698
