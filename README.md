@@ -20,12 +20,26 @@
 ```bash
 git clone https://github.com/tami1A84/-twig-pulgin ~/twig-omarchy
 bash ~/twig-omarchy/install.sh
+```
+
+**初めてのとき**は、続けて見た目を切り替えます。
+
+```bash
 omarchy theme set twig-dark
 ```
 
-明るい版は `omarchy theme set twig` です。壁紙は `omarchy theme bg next` で、ワードマーク、8つのアイコン、無地の順に替わります。
+明るい版は `omarchy theme set twig` です。
 
-前にzipで入れたものがあっても、そのまま同じ手順で大丈夫です。同じ場所に上書きし、二重にはなりません。
+**もう `twig` か `twig-dark` を使っているとき**（zipで入れた、入れ直した）は、代わりにこちらです。壁紙はそのまま残ります。
+
+```bash
+omarchy theme refresh
+omarchy restart shell
+```
+
+使っているテーマにもう一度 `omarchy theme set` をすると、Omarchyが壁紙を次の1枚に替えます。壁紙を替えたいときは `omarchy theme bg next` です。ワードマーク、8つのアイコン、無地の順に替わります。
+
+前にzipで入れたものがあっても、同じ場所に上書きするので、二重にはなりません。
 
 > [!NOTE]
 > リポジトリの名前が `-` で始まるので、`git clone` には必ず行き先（`~/twig-omarchy`）を付けてください。
@@ -135,7 +149,7 @@ bash ~/twig-omarchy/plugins/ghost.sh
 
 ## 確かめたこと
 
-入れる、入れ直す、zipの版の上から入れる、全部戻すまでを、Omarchy 4.6.3のコマンドと、画面の代わりをするプログラムで通しました。このリポジトリから実機に入れるところは、まだ確かめていません。
+入れる、入れ直す、zipの版の上から入れる、全部戻すまでを、Omarchy 4.6.3のコマンドと、画面の代わりをするプログラムで通しました。実機でも、このリポジトリから入ることを確かめています。
 
 ## ライセンス
 
