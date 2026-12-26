@@ -51,7 +51,8 @@ do
   local text = file and file:read("*a") or ""
   if file then file:close() end
   if not text:find('\no.bind("SUPER + CTRL + G"', 1, true) then
-    app("SUPER + CTRL + G", "ゴースト", "ghost")
+    -- 隅のゴーストがいれば呼ぶ。いなければ、アプリを開く
+    o.bind("SUPER + CTRL + G", "@twig ゴースト", "omarchy-shell atwig.ghost open || omarchy-launch-or-focus-webapp 'ghost\\.atwig\\.xyz__-\\w+' https://ghost.atwig.xyz/")
   end
 end
 LUA

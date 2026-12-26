@@ -1,7 +1,7 @@
 #!/bin/bash
 # 画面の右下に、頭を地面に入れて待つゴーストを置く。
 #   bash ghost.sh          置く（入れ直しても同じ）
-#   bash ghost.sh window   Super + Ctrl + G で開き、小さく浮かぶようにする
+#   bash ghost.sh window   Super + Ctrl + G で呼び、大きい画面も小さく浮かぶようにする
 #   bash ghost.sh back     外して、足した設定も消す
 set -euo pipefail
 
@@ -18,6 +18,7 @@ back)
   if [[ -d $plugins/atwig.ghost ]]; then
     omarchy-shell shell setPluginEnabled atwig.ghost false >/dev/null || true
     rm -r "${plugins:?}/atwig.ghost"
+    rm -f "$state/ghost-quiet"
     omarchy-shell shell rescanPlugins >/dev/null || true
     echo "隅のゴーストを外しました"
   fi
@@ -58,7 +59,7 @@ o.window("^chrome-ghost\\.atwig\\.xyz__-.*$", { tag = "-chromium-based-browser" 
 o.window("^chrome-ghost\\.atwig\\.xyz__-.*$", { float = true, size = { 500, 640 }, move = { "(monitor_w-524)", "(monitor_h-704)" } })
 LUA
   hyprctl reload >/dev/null
-  echo "Super + Ctrl + G で開き、小さく浮かびます（開いているゴーストは、閉じて開き直すと浮かびます）"
+  echo "Super + Ctrl + G でゴーストを呼べます。大きい画面も小さく浮かびます（開いているものは、閉じて開き直すと浮かびます）"
   ;;
 
 "")
