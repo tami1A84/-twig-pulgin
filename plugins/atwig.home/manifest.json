@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "atwig.home",
+  "name": "@twig",
+  "version": "0.1.0",
+  "author": "@twig",
+  "license": "Unlicense",
+  "description": "バーのワードマーク。押すと、8つのアプリとゴーストが並ぶ。",
+  "kinds": ["bar-widget"],
+  "entryPoints": { "barWidget": "Widget.qml" },
+  "barWidget": {
+    "displayName": "@twig",
+    "description": "8つのアプリとゴーストを開く",
+    "category": "Apps",
+    "allowMultiple": false,
+    "defaultSection": "left"
+  }
+}

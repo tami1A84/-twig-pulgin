@@ -1,0 +1,14 @@
+background                = "#FFFFFF"
+background-alpha          = 1.0
+text                      = "#111418"
+border                    = "#111418"
+border-alpha              = 0.14
+border-width              = 1
+scrim                     = "#FFFFFF"
+scrim-alpha               = 0.6
+selected-background       = "#111418"
+selected-background-alpha = 0.08
+selected-text             = "#111418"
+selected-border           = "#111418"
+selected-border-width     = 0
+selected-border-alpha     = 0

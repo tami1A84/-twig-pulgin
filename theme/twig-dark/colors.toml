@@ -1,0 +1,54 @@
+# @twig （暗い版）
+# 白と黒で静かに。色を持つのは、粘土のアイコンとワードマークだけ。
+mode = "dark"
+
+# 操作の色は、文字と同じ
+accent = "#F5F5F7"
+selection = "#2F2F35"
+muted = "#8E8E96"
+
+# 地
+background = "#000000"
+dark_background = "#111113"
+darker_background = "#0A0A0B"
+lighter_background = "#1C1C1F"
+
+# 文字
+foreground = "#F5F5F7"
+dark_foreground = "#A1A1AA"
+light_foreground = "#F5F5F7"
+bright_foreground = "#FFFFFF"
+
+# 端末の中で意味を分ける色。粘土の色を、地の上で読める濃さ（4.5:1以上）にしたもの
+red = "#E09079"
+orange = "#E89A66"
+yellow = "#E8AE6E"
+green = "#9BC284"
+cyan = "#7FC0C1"
+blue = "#8DB0DB"
+magenta = "#DD9AA6"
+brown = "#C2A08A"
+
+bright_red = "#EBA893"
+bright_yellow = "#F0C08A"
+bright_green = "#B3D39F"
+bright_cyan = "#9FD0E4"
+bright_blue = "#A9C5E8"
+bright_magenta = "#E9B3BC"
+
+# 窓の縁は細い1本
+hyprland_active_border = "rgba(f5f5f78c)"
+hyprland_inactive_border = "rgba(f5f5f724)"
+
+# ランチャーのアイコンは粘土の色
+icon_main = "#5B86B5"
+icon_main_end = "#9FD0E4"
+icon_mark = "#E8AE6E"
+icon_paper = "#F4EFE4"
+icon_body = "#26282C"
+icon_edge = "#6D6A64"
+icon_ink = "#6B655B"
+icon_shadow = "#15171A"
+icon_contrast = "#15171A"
+icon_red = "#E09079"
+icon_orange = "#E88A50"
