@@ -1,30 +1,268 @@
 import QtQuick
 import Quickshell
+import Quickshell.Hyprland
 import Quickshell.Io
 import Quickshell.Wayland
 import qs.Commons
+import "Corner.js" as Corner
+import "Lines.js" as Lines
 
 // ゴースト：画面の右下で、ダチョウが地面に頭を入れて待つ。
-// ポインタを重ねると頭を出し、押すとゴーストの画面（Webアプリ）が開く。
+// 押すと頭を出し、すぐ上に小窓が開いて、その場で声で話せる。もう一度押すと終わる。
+// 呼ばなくても、ときどき自分からひとこと話す（Lines.js）。
 //
-// ここがするのは、待つことと、開くことだけ。声・サインイン・鍵は Webアプリの中にあり、
-// このプラグインは何も読まず、何も保存しない。
+// 声・サインイン・鍵は Webアプリ（ghost.atwig.xyz/corner）の中にある。
+// このプラグインが小窓から知るのは、窓の題の1語（聞いている、話している、など）だけ（Corner.js）。
 // 待っているあいだは絵が1枚あるだけで、くり返すタイマーもアニメーションもない。
-// 頭を出し入れするときだけ、粘土のコマ撮りのように11枚の絵を順に見せる。
 Item {
   id: root
 
-  readonly property string url: "https://ghost.atwig.xyz/"
+  // omarchy-shell が入れる
+  property var shell: null
+  readonly property bool locked: !!shell && shell.sessionLocked === true
 
-  // Chromium系のブラウザが、このURLのWebアプリに付けるウィンドウの名前。
-  // もう開いていれば、2つ目を作らずにそこへ移る。
-  readonly property string windowPattern: "ghost\\.atwig\\.xyz__-\\w+"
+  readonly property string page: "https://ghost.atwig.xyz/"
+  readonly property string pagePattern: "ghost\\.atwig\\.xyz__-\\w+"
 
-  readonly property bool up: touch.containsMouse || linger.running || calling.running
+  function dispatch(lua) { Hyprland.dispatch(lua) }
+
+  // ── 小窓（声の会話） ──
+
+  // パスキーの確認のような、小窓から開いた窓（parent がある）は数えない
+  readonly property var corner: {
+    var windows = ToplevelManager.toplevels.values
+    for (var i = 0; i < windows.length; i++) if (Corner.isCorner(windows[i].appId) && !windows[i].parent) return windows[i]
+    return null
+  }
+  // 小窓の様子。まだ読み込めていなければ空
+  readonly property string mode: corner ? Corner.modeOf(corner.title) : ""
+
+  // 呼ばれているか。小窓が出ているか、出てくるところ
+  property bool called: false
+  property bool waking: false
+  // 呼ばれたときにいた画面。終わったら、いつもの画面に戻る
+  property var stand: null
+
+  function place() {
+    var s = win.screen
+    return { monitor: s.name, x: s.x, y: s.y, width: s.width, height: s.height, right: Style.space(12), raise: win.implicitHeight - 1 }
+  }
+
+  function focusedScreen() {
+    var monitor = Hyprland.focusedMonitor
+    for (var i = 0; monitor && i < Quickshell.screens.length; i++)
+      if (Quickshell.screens[i].name === monitor.name) return Quickshell.screens[i]
+    return null
+  }
+
+  function call() {
+    if (locked || waking) return
+    if (called) return end()
+    fall()
+    stand = focusedScreen()
+    called = true
+    if (corner && mode !== "") return Qt.callLater(root.show)
+    // はじめてか、閉じられたあと。読み込みが済んで題が付いたら出す（onModeChanged）
+    waking = true
+    late.restart()
+    say("いま行きます。", "", false)
+    if (!corner) Quickshell.execDetached(["bash", "-c", 'hyprctl eval "$1" >/dev/null; exec omarchy-launch-webapp "$2"', "atwig-ghost", Corner.rule(), Corner.url])
+  }
+
+  function show() {
+    waking = false
+    late.stop()
+    fall()
+    dispatch(Corner.show(mode, place(), mode === "idle"))
+  }
+
+  function end() {
+    called = waking = false
+    late.stop()
+    rest.stop()
+    fall()
+    dispatch(Corner.hide())
+    stand = null
+  }
+
+  onModeChanged: {
+    if (!called || mode === "") return
+    if (waking) return Qt.callLater(root.show)
+    dispatch(Corner.fit(mode, place()))
+    // 会話が終わって、そのままなら引っ込む。返事を読む間はおく
+    if (mode === "idle") rest.restart()
+    else rest.stop()
+  }
+  onCornerChanged: {
+    // 小窓を閉じられた
+    if (corner || !called || waking) return
+    called = false
+    rest.stop()
+    stand = null
+  }
+  onLockedChanged: {
+    if (!locked) return
+    if (called) end()
+    fall()
+  }
+
+  Timer { id: rest; interval: 20000; onTriggered: if (root.called) root.end() }
+  Timer {
+    id: late
+    interval: 20000
+    onTriggered: {
+      root.waking = false
+      // 何が起きているか見えるように、読み込めた分は出す
+      if (root.corner) return root.show()
+      root.called = false
+      root.stand = null
+      root.say("うまく起きられませんでした。もう一度押してください。", "", true)
+    }
+  }
+
+  // ── ひとりごと ──
+
+  // 空なら話す。日付ならその日は黙り、always ならずっと黙る
+  property string hushedUntil: ""
+  readonly property string hushPath: Quickshell.env("HOME") + "/.local/state/twig-omarchy/ghost-quiet"
+  FileView {
+    id: hushFile
+    path: root.hushPath
+    printErrors: false
+    onLoaded: root.hushedUntil = text().trim()
+  }
+  function today() { return Qt.formatDate(new Date(), "yyyy-MM-dd") }
+  function isHushed() { return hushedUntil === "always" || hushedUntil === today() }
+  function hush(until) {
+    hushedUntil = until
+    hushFile.setText(until + "\n")
+    fall()
+  }
+
+  property var recent: []
+
+  // 次に話す時刻まで、1回だけ鳴るタイマー。くり返し見張らない
+  Timer { id: next; onTriggered: root.wonder() }
+  function plan(minutes) {
+    next.interval = minutes * 60000
+    next.restart()
+  }
+  Component.onCompleted: plan(4)
+
+  // 離席しているあいだは話さない
+  IdleMonitor { id: away; timeout: 180; respectInhibitors: false }
+
+  function wonder() {
+    var hour = new Date().getHours()
+    if (isHushed() || !Lines.awake(hour)) return plan(30)
+    if (called || locked || away.isIdle || spoken) return plan(10)
+    check.running = true
+  }
+  Process {
+    id: check
+    command: ["bash", Qt.resolvedUrl("quiet.sh").toString().replace(/^file:\/\//, "")]
+    onExited: function(code) {
+      if (code !== 0 || root.called || root.spoken || root.locked) return root.plan(10)
+      root.mutter()
+      root.plan(Lines.gapMinutes(Math.random()))
+    }
+  }
+  function mutter() {
+    var line = Lines.pick(new Date().getHours(), recent, Math.random())
+    recent = recent.concat([line.id]).slice(-12)
+    say(line.text, line.id, true)
+  }
+
+  // 吹き出しに出している文。null なら吹き出しはない
+  property var spoken: null
+  // 声が鳴っているか、文を出している途中。口（首）を動かすあいだ
+  readonly property bool talking: !!spoken && (voice.running || (bubble.item && bubble.item.typing))
+
+  function say(text, id, leaves) {
+    fall()
+    spoken = { text: text, choices: [], leaves: leaves }
+    // 録った声があれば鳴らす（voice/<id>.wav）。なければ文だけ
+    if (id) {
+      voice.command = ["bash", "-c", '[[ -f $1 ]] && exec pw-play "$1"', "atwig-ghost", Quickshell.env("HOME") + "/.local/share/twig-omarchy/ghost-voice/" + id + ".wav"]
+      voice.running = true
+    }
+  }
+  function fall() {
+    voice.running = false
+    spoken = null
+  }
+  Process { id: voice }
+  // 言い終わって少ししたら消える。読んでいる途中（ポインタが上にある）なら待つ
+  Timer {
+    id: leave
+    interval: 7000
+    running: !!root.spoken && root.spoken.leaves && !root.talking && !(bubble.item && bubble.item.hovered)
+    onTriggered: root.fall()
+  }
+
+  function menu() {
+    if (called) return
+    fall()
+    var quiet = isHushed()
+    spoken = {
+      text: quiet ? "いまは黙っています。" : "なんでしょう。",
+      leaves: true,
+      choices: [{ label: "大きい画面で開く", run: function() { root.fall(); root.openPage() } }].concat(quiet
+        ? [{ label: "また話して", run: function() { root.hush(""); root.mutter() } }]
+        : [{ label: "今日は静かに", run: function() { root.hush(root.today()) } }, { label: "ずっと静かに", run: function() { root.hush("always") } }])
+    }
+  }
+
+  function openPage() {
+    Quickshell.execDetached(["omarchy-launch-or-focus-webapp", root.pagePattern, root.page])
+  }
+
+  LazyLoader {
+    id: bubble
+    active: !!root.spoken
+    Bubble {
+      screen: win.screen
+      lift: win.implicitHeight - 1
+      text: root.spoken ? root.spoken.text : ""
+      choices: root.spoken ? root.spoken.choices : []
+      hushable: !root.waking
+      perChar: voice.running ? 120 : 55
+      onPressed: if (!root.waking) root.call()
+      onHushed: root.hush(root.today())
+    }
+  }
+
+  // omarchy-shell atwig.ghost <名前>
+  IpcHandler {
+    target: "atwig.ghost"
+    // 呼ぶ。呼ばれているあいだは、終える（Super + Ctrl + G）
+    function open(): string { root.call(); return "ok" }
+    // いつもの大きい画面で開く
+    function page(): string { root.openPage(); return "ok" }
+    // いますぐ、ひとりごとを1つ
+    function mutter(): string { if (!root.called) root.mutter(); return "ok" }
+    // 今日は黙る、ずっと黙る、また話す
+    function quiet(until: string): string {
+      if (["today", "always", "off"].indexOf(until) < 0) return "today / always / off"
+      root.hush(until === "today" ? root.today() : until === "always" ? until : "")
+      return "ok"
+    }
+  }
+
+  // ── ダチョウ ──
+
+  readonly property bool up: touch.containsMouse || linger.running || called || !!spoken
 
   // いま見せているコマ。0が頭を入れた姿、最後が頭を出した姿。
   readonly property int last: 10
   property int shown: 0
+  // 頭を出したあとのしぐさ。聞いているあいだは首をかしげ、話すあいだは首を振る
+  property int beat: 0
+  readonly property bool chatty: !Style.reduceMotion && (talking || (called && (mode === "speaking" || mode === "thinking")))
+  readonly property int pose: {
+    if (chatty) return [last, last - 1, last - 2, last - 1][beat % 4]
+    return called && mode === "listening" ? last - 2 : last
+  }
   readonly property int goal: up ? last : 0
 
   Timer {
@@ -35,37 +273,32 @@ Item {
     // 動きを減らす設定では、間のコマを飛ばす。
     onTriggered: root.shown = Style.reduceMotion ? root.goal : root.shown + (root.up ? 1 : -1)
   }
-
-  function open() {
-    // ウィンドウが出る前に続けて押しても、2つ開かない。
-    if (calling.running) return
-    calling.start()
-    Quickshell.execDetached(["omarchy-launch-or-focus-webapp", root.windowPattern, root.url])
+  Timer {
+    interval: root.mode === "thinking" && !root.talking ? 420 : 130
+    repeat: true
+    running: root.chatty && root.shown === root.last
+    onTriggered: root.beat++
   }
-
-  Timer { id: calling; interval: 2500 }
   Timer { id: linger; interval: 600 }
-
-  // omarchy-shell atwig.ghost open
-  IpcHandler {
-    target: "atwig.ghost"
-    function open(): string { root.open(); return "ok" }
-  }
 
   PanelWindow {
     id: win
-    screen: Quickshell.screens.length > 0 ? Quickshell.screens[0] : null
+    screen: root.stand || (Quickshell.screens.length > 0 ? Quickshell.screens[0] : null)
     visible: screen !== null
 
-    // 頭を出した大きさで固定し、動きは中だけで行う。
-    // 全画面のウィンドウの下に入り、キーボードは受け取らない。
+    readonly property int birdHeight: Math.round(implicitWidth * 231 / 280)
+    // 吹き出しのしっぽの分だけ、絵より高い
+    readonly property int tail: Style.space(9)
+
+    // 頭を出した大きさで固定し、動きは中だけで行う。キーボードは受け取らない。
+    // ふだんは全画面のウィンドウの下。呼ばれているあいだだけ、その上に出る。
     anchors { right: true; bottom: true }
     implicitWidth: Style.space(140)
-    implicitHeight: Math.round(implicitWidth * 231 / 280)
+    implicitHeight: birdHeight + tail
     exclusiveZone: 0
     color: "transparent"
     WlrLayershell.namespace: "atwig-ghost"
-    WlrLayershell.layer: WlrLayer.Top
+    WlrLayershell.layer: root.called ? WlrLayer.Overlay : WlrLayer.Top
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
 
     // 見えているところだけが押せる。ほかは後ろのウィンドウへ通す。
@@ -75,27 +308,47 @@ Item {
       id: touch
       width: win.width
       height: win.height - y
-      y: root.shown === 0 ? Math.round(win.height * 0.46) : 0
+      y: win.tail + (root.shown === 0 ? Math.round(win.birdHeight * 0.46) : 0)
       hoverEnabled: true
+      acceptedButtons: Qt.LeftButton | Qt.RightButton
       cursorShape: Qt.PointingHandCursor
       onExited: linger.restart()
-      onClicked: root.open()
+      onClicked: function(mouse) { mouse.button === Qt.RightButton ? root.menu() : root.call() }
     }
 
     Item {
+      y: win.tail
       width: win.width
-      height: win.height
+      height: win.birdHeight
       clip: true
 
       // 11コマを横に並べた1枚の絵を、コマの幅ずつずらす。
       Image {
-        x: -root.shown * win.width
+        x: -(root.shown === root.last ? root.pose : root.shown) * win.width
         width: (root.last + 1) * win.width
-        height: win.height
+        height: win.birdHeight
         source: Qt.resolvedUrl("art/ostrich.png")
         sourceSize.width: Math.ceil(width * win.devicePixelRatio)
         sourceSize.height: Math.ceil(height * win.devicePixelRatio)
         asynchronous: true
+      }
+    }
+
+    // 吹き出しのしっぽ。小窓にも、ひとりごとの吹き出しにも、同じ場所でつながる
+    Item {
+      visible: (!!root.spoken || (root.called && !root.waking)) && root.shown === root.last
+      x: Math.round(win.width * 0.34) - width / 2
+      width: win.tail * 2
+      height: win.tail
+      clip: true
+      Rectangle {
+        width: win.tail * 1.42
+        height: width
+        x: (parent.width - width) / 2
+        y: -height / 2
+        rotation: 45
+        color: "#000000"
+        border { width: 1; color: Qt.rgba(1, 1, 1, 0.22) }
       }
     }
   }
