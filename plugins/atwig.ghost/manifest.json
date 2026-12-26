@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "id": "atwig.ghost",
+  "name": "ゴースト",
+  "version": "0.2.1",
+  "author": "@twig",
+  "license": "MIT",
+  "description": "デスクトップの隅で待つゴースト。押すと ghost.atwig.xyz が開いて話せる。",
+  "kinds": ["service"],
+  "entryPoints": {
+    "service": "Service.qml"
+  }
+}

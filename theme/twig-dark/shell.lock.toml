@@ -1,0 +1,14 @@
+background       = "#000000"
+background-alpha = 0.92
+text             = "#F5F5F7"
+placeholder      = "#8E8E96"
+text-error       = "#E09079"
+border           = "#F5F5F7"
+border-active    = "#F5F5F7"
+border-error     = "#E09079"
+border-alpha     = 0.18
+border-width     = 1
+border-active-width = 1
+border-error-width = 2
+selection        = "#F5F5F7"
+selection-alpha  = 0.2

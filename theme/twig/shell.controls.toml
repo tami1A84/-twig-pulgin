@@ -1,0 +1,28 @@
+# 面の濃淡だけで状態を伝える。線は足さない
+normal-color        = "#111418"
+normal-fill-alpha   = 0.05
+normal-border       = "#111418"
+normal-border-width = 0
+normal-border-alpha = 0
+
+hover-cursor-color        = "#111418"
+hover-cursor-fill-alpha   = 0.10
+hover-cursor-border       = "#111418"
+hover-cursor-border-width = 0
+hover-cursor-border-alpha = 0
+
+# キーボードで選んでいる場所は、輪で分かるようにする
+focus-color        = "#111418"
+focus-fill-alpha   = 0.10
+focus-border       = "#111418"
+focus-border-width = 2
+focus-border-alpha = 1.0
+
+selected-color        = "#111418"
+selected-fill-alpha   = 0.16
+selected-border       = "#111418"
+selected-border-width = 0
+selected-border-alpha = 1.0
+
+pressed-fill-alpha   = 0.22
+selection-fill-alpha = 0.25
