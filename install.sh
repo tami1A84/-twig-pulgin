@@ -10,6 +10,15 @@ bash "$here/plugins/home.sh"
 bash "$here/plugins/ghost.sh"
 
 echo
-echo "入りました。見た目を変えるには："
-echo "  omarchy theme set twig-dark   黒"
-echo "  omarchy theme set twig        白"
+# もう@twigのテーマなら refresh を勧める。同じテーマに theme set をもう一度すると、壁紙が次の1枚に替わるため
+case $(cat "$HOME/.local/state/omarchy/current/theme.name" 2>/dev/null || true) in
+twig | twig-dark)
+  echo "入りました。画面に反映するには（壁紙はそのまま）："
+  echo "  omarchy theme refresh && omarchy restart shell"
+  ;;
+*)
+  echo "入りました。見た目を変えるには："
+  echo "  omarchy theme set twig-dark   黒"
+  echo "  omarchy theme set twig        白"
+  ;;
+esac
