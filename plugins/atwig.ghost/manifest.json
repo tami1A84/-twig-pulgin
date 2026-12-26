@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "atwig.ghost",
   "name": "ゴースト",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "author": "@twig",
   "license": "MIT",
   "description": "デスクトップの隅で待つゴースト。押すか「ねえねえ」と呼ぶと、その場で声で話せる。ときどき自分からも話す。",
