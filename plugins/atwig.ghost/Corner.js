@@ -1,7 +1,12 @@
 .pragma library
 
 // 声の会話をする小窓（ghost.atwig.xyz/corner）を、Hyprlandに頼んで出し入れする Lua。
-// 小窓とのやり取りは2つだけ：Pauseキー（呼ぶ）と Shift+Pause（終える）をその窓にだけ送り、窓の題の1語で様子を見る。
+// 小窓とのやり取りは2つだけ：Pauseキーをその窓にだけ送り、窓の題で様子を見る。
+//   Ctrl+Pause       呼ぶ。画面のロックを見張っているので、パスキーで開けた鍵を、ロックまで開けておいてよい
+//   Ctrl+Alt+Pause   同じ。ただし、ロックを挟んだか、見張りの切れ目があったので、前の鍵は捨ててから
+//   Pause            呼ぶ。見張れないので、鍵はいつもどおり1分で消す
+//   Shift+Pause      終える
+//   Shift+Alt+Pause  画面をロックした。終えて、鍵も捨てる
 // 題のことばは、tami1A84/ghost の src/lib/corner.ts と同じにする。
 
 var url = "https://ghost.atwig.xyz/corner"
@@ -25,6 +30,11 @@ function isCorner(appId) {
 function modeOf(title) {
   var found = String(title || "").match(/ゴースト・(\S+)/)
   return (found && words[found[1]]) || ""
+}
+
+// 鍵をロックまで開けて持っているか
+function holds(title) {
+  return /ゴースト・\S+ 鍵/.test(String(title || ""))
 }
 
 // 話すだけなら小さく、確認は読める高さに、パスキーやキーの入力は大きく
@@ -71,6 +81,7 @@ function put(mode, place) {
 }
 
 // ダチョウの上に出す。どの画面へ移っても付いてくる（pin）。ポインタは動かさない
+// call は、呼ぶキーに付ける印（""、"CTRL"、"CTRL ALT"）。null なら呼ばずに出すだけ
 function show(mode, place, call) {
   return `function()
   ${find}
@@ -90,9 +101,10 @@ function show(mode, place, call) {
   if not still then hl.config({ cursor = { no_warps = true } }) end
   pcall(hl.dispatch, hl.dsp.focus({ window = at }))
   if not still then hl.config({ cursor = { no_warps = false } }) end
-  ${call ? `hl.timer(function()
-    if not hl.get_window(at) then return end
-    ${key("")}
+  ${call !== null ? `atwig_ghost_calling = true
+  hl.timer(function()
+    if not atwig_ghost_calling or not hl.get_window(at) then return end
+    ${key(call)}
   end, { timeout = 120, type = "oneshot" })` : ""}
 end`
 }
@@ -106,11 +118,22 @@ function fit(mode, place) {
 end`
 }
 
-// 終える合図を送ってから隠す。窓は閉じない（鍵を開けなおさずに、次もすぐ話せるように）
-function hide() {
+// 隠れている小窓に、画面をロックしたことだけを伝える。ロック中も、このキーは小窓に届く
+function lock() {
   return `function()
+  atwig_ghost_calling = false
   ${find}
-  ${key("SHIFT")}
+  ${key("SHIFT ALT")}
+end`
+}
+
+// 終える合図を送ってから隠す。窓は閉じない（鍵を開けなおさずに、次もすぐ話せるように）。
+// locked なら、鍵も捨ててもらう。送る前の「呼ぶ」があれば、取り消す
+function hide(locked) {
+  return `function()
+  atwig_ghost_calling = false
+  ${find}
+  ${key(locked ? "SHIFT ALT" : "SHIFT")}
   hl.timer(function()
     local now = hl.get_window(at)
     if not now then return end

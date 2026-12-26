@@ -13,7 +13,7 @@ import "Lines.js" as Lines
 // 「ねえねえ」と声をかけても呼べる（ear.py）。入れたとき（ghost.sh ear）だけで、いつでも切れる。
 //
 // 声・サインイン・鍵は Webアプリ（ghost.atwig.xyz/corner）の中にある。
-// このプラグインが小窓から知るのは、窓の題の1語（聞いている、話している、など）だけ（Corner.js）。
+// このプラグインが小窓から知るのは、窓の題（聞いている、話している、鍵を持っている、など）だけ（Corner.js）。
 // 待っているあいだは絵が1枚あるだけで、くり返すタイマーもアニメーションもない。
 Item {
   id: root
@@ -74,15 +74,16 @@ Item {
     waking = false
     late.stop()
     fall()
-    dispatch(Corner.show(mode, place(), mode === "idle"))
+    dispatch(Corner.show(mode, place(), mode !== "idle" ? null : !guarding ? "" : unbroken ? "CTRL" : "CTRL ALT"))
+    if (guarding && mode === "idle") unbroken = true
   }
 
-  function end() {
+  function end(locking) {
     called = waking = false
     late.stop()
     rest.stop()
     fall()
-    dispatch(Corner.hide())
+    dispatch(Corner.hide(!!locking))
     stand = null
   }
 
@@ -103,9 +104,42 @@ Item {
   }
   onLockedChanged: {
     if (!locked) return
-    if (called) end()
+    var talking = called
+    if (talking) end(true)
+    forget(!talking)
     fall()
   }
+
+  // ── 鍵（ロックまで、パスキーを1回で済ませる） ──
+  // 鍵そのものは小窓の中にあり、ここへは来ない。ここがするのは、画面のロックを見張って、捨てさせること。
+  // 捨てたことを題で確かめ、確かめられなければ小窓を閉じる（閉じれば、鍵も消える）。
+
+  // ロックを見張れるか。分からない版の omarchy-shell なら、小窓はいつもどおり1分で鍵を捨てる
+  readonly property bool guarding: !!shell && typeof shell.sessionLocked === "boolean"
+  // 前に呼んでから、ずっと見張っていて、ロックもなかったか
+  property bool unbroken: false
+
+  function forget(tell) {
+    // 先に見張りを動かす（unbroken を先に変えると、stale がもう一度ここを呼ぶ）
+    seal.tries = 0
+    seal.restart()
+    unbroken = false
+    if (corner && tell) dispatch(Corner.lock())
+  }
+  Timer {
+    id: seal
+    property int tries: 0
+    interval: 1000
+    onTriggered: {
+      if (!root.corner || !Corner.holds(root.corner.title)) return
+      root.corner.close()
+      if (++tries < 10) restart()
+    }
+  }
+  // omarchy-shell を起動しなおすと、見張りが切れる。残っている小窓が鍵を持っていたら、捨てさせる
+  readonly property bool stale: !unbroken && !called && !!corner && Corner.holds(corner.title)
+  onStaleChanged: if (stale && !seal.running) forget(true)
+  Component.onDestruction: if (corner) dispatch(Corner.lock())
 
   Timer { id: rest; interval: 20000; onTriggered: if (root.called) root.end() }
   Timer {
