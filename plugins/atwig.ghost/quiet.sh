@@ -11,8 +11,10 @@ if spaces=$(hyprctl monitors -j 2>/dev/null) && windows=$(hyprctl clients -j 2>/
     '[$m[].activeWorkspace.id] as $on | any($w[]; (.fullscreen >= 2) and (.workspace.id as $id | any($on[]; . == $id))) | not' >/dev/null || exit 1
 fi
 
-# マイクが使われている（通話、録音）
-[[ -z $(pactl list short source-outputs 2>/dev/null) ]] || exit 1
+# マイクが使われている（通話、録音）。「ねえねえ」を待つ自分の耳は数えない
+if mics=$(LC_ALL=C.UTF-8 pactl -f json list source-outputs 2>/dev/null); then
+  jq -e 'any(.[]; .properties["application.name"] != "atwig-ghost-ear") | not' <<<"${mics:-[]}" >/dev/null || exit 1
+fi
 
 # カメラや画面の映像が、どこかに渡っている（ビデオ通話、画面の共有）
 if nodes=$(pw-dump 2>/dev/null); then
