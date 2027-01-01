@@ -1,7 +1,7 @@
 """隅の電脳ぺんぎんのコマを組んで書き出す：plugins/atwig.ghost/art/penguin.png。
 
 1枚の横長の絵に、同じ大きさのコマを並べる。順番は下の SHEET。数や幅を変えたら Service.qml の「ぺんぎん」も直す。
-  眠る(0) → 立つ(5) / 話す(6,7) / 聞く(8) / 歩く(9〜20、右向き。左へは Service.qml が裏返す)
+  眠る(0) → 立つ(5) / 話す(6,7) / 聞く(8) / 横を向く途中(9) / 歩く(10〜21)。9から後ろは右向きで、左へは Service.qml が裏返す
 歩くコマは、地に着いた足が画面の上で滑らないように、1コマに STEP（元の絵の画素）ずつ体が進む前提で描いてある。
 """
 import math
@@ -11,6 +11,7 @@ import numpy as np
 from PIL import Image as I
 
 import ghost_parts as P
+import ghost_side as S
 from paths import ROOT
 
 # 1コマに写す範囲（元の絵の座標）と、書き出す大きさ
@@ -38,10 +39,9 @@ def put(canvas, part, m):
     canvas += w
 
 
-def horn(side, bend, stretch=1.0):
+def horn(part, root, bend, stretch=1.0):
     """触角を、根もとから先へ少しずつ曲げる。bend は先の傾き（度、時計回り）。"""
-    part = P.HORN_L if side == 0 else P.HORN_R
-    bx, by, L = (472 if side == 0 else 554), 236, 146
+    bx, by, L = *root, 146
     k = math.radians(bend if abs(bend) > .01 else .01) / L
     # まっすぐな触角を、半径 1/k の円に巻きつける。行き先の画素ごとに、元の画素を引く
     u, v = (P.X - bx) / stretch, (by - P.Y) / stretch
@@ -67,8 +67,8 @@ def frame(x=0, y=0, lean=0, sx=1.0, sy=1.0, head=0, hx=0, hy=0, face=0, look=0, 
     put(c, P.BODY, b)
     h = b @ turn(head, 513, 515, hx, hy)
     # 曲がりの半分は根もとの傾き、半分はバネのしなり（しなりだけで垂らすと、先の玉がつぶれる）
-    for i, bx in enumerate((466, 560)):
-        put(c, horn(i, horns[i] * .5, spring), h @ turn(horns[i] * .5, bx, 240))
+    for part, bx, bend in ((P.HORN_L, 466, horns[0]), (P.HORN_R, 560, horns[1])):
+        put(c, horn(part, (bx, 236), bend * .5, spring), h @ turn(bend * .5, bx, 240))
     put(c, P.HEAD, h @ turn(0, 0, 0, 0, 3))
     for i in (0, 1):
         # 向いたほうの目は少し細く見える
@@ -78,7 +78,32 @@ def frame(x=0, y=0, lean=0, sx=1.0, sy=1.0, head=0, hx=0, hy=0, face=0, look=0, 
         if lid > 0:
             put(c, P.eyelid(i, lid), e)
     put(c, P.BEAK_PART, h @ turn(0, P.BEAK[0], P.BEAK[1] - 40, face * 1.7, 0, 1, beak))
-    a = c[..., 3:]
+    return shrink(c)
+
+
+def side(x=0, y=0, lean=0, sx=1.0, sy=1.0, head=0, hx=0, hy=0, wing=0, bend=(0, 0), spring=1.0, near=(0, 0, 0), far=(0, 0, 0)):
+    """右を向いた1コマ。wing は手前の羽の振り、near と far は手前と奥の足の (横, 高さ, 傾き)。"""
+    c = np.zeros((P.N + PAD * 2, P.N + PAD * 2, 4), np.float32)
+    b = turn(lean, 511, 900, x, y, sx, sy)
+    for part, cx, dx, dy, size, (fx, up, deg) in ((S.FAR, 520, 52, -30, .94, far), (S.FOOT, 520, -6, 0, 1, near)):
+        put(c, part, turn(deg, cx + dx, 950 + dy, fx, -up) @ turn(0, cx, 950, dx, dy, size, size))
+    put(c, S.BODY, b)
+    # 羽の影は体の上にだけ落とす。同じ青でも形が分かるように
+    w = b @ turn(wing, *S.WING_AT)
+    dark = np.dstack([np.zeros_like(S.WING[..., :3]), cv2.GaussianBlur(S.WING[..., 3], (0, 0), 9) * .38])
+    under = np.zeros_like(c)
+    put(under, dark, turn(0, 0, 0, 10, 12) @ w)
+    c[..., :3] *= 1 - under[..., 3:]
+    put(c, S.WING, w)
+    h = b @ turn(head, 511, 518, hx, hy)
+    for i in (1, 0):
+        put(c, horn(S.HORNS[i], S.ROOTS[i], bend[i] * .5, spring), h @ turn(bend[i] * .5, *S.ROOTS[i]))
+    put(c, S.HEAD, h @ turn(0, 0, 0, 0, 3))
+    return shrink(c)
+
+
+def shrink(c):
+    """まわりの余白を切り、書き出す大きさへ縮める。"""
     rgb = c[PAD + Y0:PAD + Y1, PAD + X0:PAD + X1]
     small = cv2.resize(rgb, (W, H), interpolation=cv2.INTER_AREA)
     a = small[..., 3:]
@@ -116,16 +141,20 @@ TALK = [
 LISTEN = [dict(head=9, hx=4, look=5, horns=(14, -2), spring=1.10, wings=(3, 3))]
 
 
+# 正面から横へ向く途中。歩き出しと立ち止まりに、1コマだけはさむ
+TURN = [dict(y=-4, sx=.95, lean=1, face=36, look=15, head=1, wings=(-6, 14), horns=(-8, -12), left=(26, 0, 0), right=(-16, 12, 4))]
+
+
 def springs():
-    """歩くときの触角のしなり。頭の左右の動きに引かれるバネを、同じ動きをくり返すようになるまで回して決める。"""
+    """歩くときの触角のしなり。1歩ごとの頭の上下に引かれるバネを、同じ動きをくり返すようになるまで回して決める。"""
     n = 240
-    roll = [6.0 * math.sin(2 * math.pi * k / n) for k in range(n)]
+    nod = [5.0 * math.sin(4 * math.pi * k / n) + 2.0 * math.sin(2 * math.pi * k / n) for k in range(n)]
     pos = vel = 0.0
     out = []
-    w, damp = 2 * math.pi * 2.3, .30      # 1回りのあいだに2.3回揺れる固さ
+    w, damp = 2 * math.pi * 3.1, .28      # 1回りのあいだに3.1回揺れる固さ
     for k in range(n * 12):
-        acc = -(roll[(k + 1) % n] - 2 * roll[k % n] + roll[k % n - 1]) * n * n
-        vel += (acc * .55 - w * w * pos - 2 * damp * w * vel) / n
+        acc = -(nod[(k + 1) % n] - 2 * nod[k % n] + nod[k % n - 1]) * n * n
+        vel += (acc * .5 - w * w * pos - 2 * damp * w * vel) / n
         pos += vel / n
         if k >= n * 11:
             out.append(pos)
@@ -136,7 +165,7 @@ SWING = springs()
 
 
 def walk(k):
-    """右へ歩く。前半は右足、後半は左足が地に着いている。"""
+    """右へ歩く。前半は手前の足、後半は奥の足が地に着いている。"""
     t = k / WALK
     half = WALK / 2 * STEP / 2             # 足が体の下で前後する幅
 
@@ -144,22 +173,20 @@ def walk(k):
         s %= 1
         if s < .5:                         # 着いている：体が進む分だけ後ろへ
             return half - 2 * half * s * 2, 0, 0
-        u = (s - .5) * 2                   # 浮いている：前へ
-        return -half + 2 * half * (u * u * (3 - 2 * u)), 34 * math.sin(math.pi * u), 9 * math.sin(2 * math.pi * u)
-    roll = math.sin(2 * math.pi * t)
-    bob = abs(roll)
+        u = (s - .5) * 2                   # 浮いている：かかとから上げ、つま先を上げて下ろす
+        return -half + 2 * half * (u * u * (3 - 2 * u)), 36 * math.sin(math.pi * u), 13 * math.sin(2 * math.pi * u)
+    roll, bob = math.sin(2 * math.pi * t), abs(math.sin(2 * math.pi * t))
     bend = SWING[int(t * len(SWING))]
-    return dict(x=7 * roll, y=4 - 13 * bob, lean=6.0 * roll + 1.5, sx=1.012 - .018 * bob, sy=.985 + .022 * bob,
-                head=-2.6 * math.sin(2 * math.pi * (t - .07)) + 1, face=13, look=9,
-                wings=(13 + 9 * roll, 13 - 9 * roll), horns=(-4 + bend, -4 + bend), spring=1 + .05 * math.cos(4 * math.pi * t),
-                right=foot(t), left=foot(t + .5))
+    return dict(x=3 * roll, y=5 - 14 * bob, lean=3 + 2.4 * roll, sx=1.012 - .018 * bob, sy=.985 + .022 * bob,
+                head=-1.5 + 2.2 * math.sin(4 * math.pi * (t - .06)), hx=4, wing=-15 * math.cos(2 * math.pi * t),
+                bend=(-7 + bend, -5 + bend), spring=1 + .05 * math.cos(4 * math.pi * t), near=foot(t), far=foot(t + .5))
 
 
-SHEET = RISE + TALK + LISTEN + [walk(k) for k in range(WALK)]
+SHEET = [(frame, f) for f in RISE + TALK + LISTEN + TURN] + [(side, walk(k)) for k in range(WALK)]
 
 
 def main():
-    frames = [frame(**f) for f in SHEET]
+    frames = [draw(**f) for draw, f in SHEET]
     sheet = I.new('RGBA', (W * len(frames), H))
     for i, f in enumerate(frames):
         sheet.paste(f, (i * W, 0))

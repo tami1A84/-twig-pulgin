@@ -33,10 +33,11 @@ def disc(c, r, soft=1.0):
     return np.clip((r - np.hypot(X - c[0], Y - c[1])) / soft + .5, 0, 1)
 
 
-def spread(solid):
+def spread(solid, src=None, stray=None):
     """solid の外を、いちばん近い solid の色で埋める。縁に地の灰色を残さないため。"""
-    i = nd.distance_transform_edt(~(solid & ~STRAY), return_distances=False, return_indices=True)
-    return SRC[i[0], i[1]]
+    src, stray = (SRC, STRAY) if src is None else (src, stray)
+    i = nd.distance_transform_edt(~(solid & ~stray), return_distances=False, return_indices=True)
+    return src[i[0], i[1]]
 
 
 def part(mask, color=None, inset=2):

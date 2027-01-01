@@ -7,7 +7,7 @@
 | `theme.py` | `theme/twig` と `theme/twig-dark` の色、設定、壁紙（色を変えるのはここ） |
 | `icons.py` | `apps/icons` と `plugins/atwig.home/icons` |
 | `wordmark.py` | `plugins/atwig.home/mark-light.svg` と `mark-dark.svg` |
-| `ghost.py` | `plugins/atwig.ghost/art/penguin.png`（絵の切り分けは `ghost_parts.py`） |
+| `ghost.py` | `plugins/atwig.ghost/art/penguin.png`（絵の切り分けは、正面が `ghost_parts.py`、横向きが `ghost_side.py`） |
 
 ## 用意するもの
 
@@ -24,7 +24,7 @@ export ROUND_FONT=~/fonts/MPLUSRounded1c-ExtraBold.ttf CJK_FONT=~/fonts/NotoSans
 python3 theme.py
 ```
 
-`clay/penguin.jpg` が、電脳ぺんぎんの元の絵です。頭、体、羽、足、触角、目、くちばしに切り分け、足をずらし、触角をバネのように曲げてコマにします。
+`clay/penguin.jpg`（正面）と `clay/penguin-side.jpg`（右向き）が、電脳ぺんぎんの元の絵です。頭、体、羽、足、触角などに切り分け、足を前後に出し、触角をバネのように曲げてコマにします。左へ歩くときは、表示するときに裏返します。
 
 ![歩くところ](../docs/ghost-motion.gif)
 
