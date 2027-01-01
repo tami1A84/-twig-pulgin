@@ -68,19 +68,27 @@ function key(mods) {
     end, { timeout = 50, type = "oneshot" })`
 }
 
-// place: { monitor, x, y, width, height, right, bottom, raise }。画面の右下から測って置く
+// place: { monitor, x, y, width, height, edge, side, r, b, w, h, neck }。
+// side はぺんぎんのどちら側に出すか（top、left、right）。r と b は、使える範囲の右下から測ったぺんぎんの場所（Walk.js）、
+// w と h はその大きさ、neck は顔の高さ、edge は画面の端とのすきま
 function put(mode, place) {
   var size = sizeOf(mode)
+  var top = place.side === "top"
+  var right = top ? `math.max(${place.edge}, math.min(${Math.round(place.r + place.w / 2)} - ww // 2, uw - ww - ${place.edge}))`
+    : place.side === "left" ? `${Math.round(place.r + place.w) - 1}` : `${Math.round(place.r) + 1} - ww`
+  var bottom = top ? `${Math.round(place.b + place.h) - 1}`
+    : `math.max(8, math.min(${Math.round(place.b + place.neck)} - wh // 2, uh - wh - 8))`
   return `local m = hl.get_monitor("${place.monitor}")
   local r = m and m.reserved or {}
   local sw, sh = ${place.width}, ${place.height}
-  local ww = math.min(${size.w}, sw - 2 * ${place.right})
-  local wh = math.min(${size.h}, sh - (r.top or 0) - (r.bottom or 0) - ${place.raise} - 8)
+  local uw, uh = sw - (r.left or 0) - (r.right or 0), sh - (r.top or 0) - (r.bottom or 0)
+  local ww = math.floor(math.min(${size.w}, uw - ${2 * place.edge}))
+  local wh = math.floor(math.min(${size.h}, uh - ${top ? Math.round(place.b + place.h) + 7 : 16}))
   hl.dispatch(hl.dsp.window.resize({ x = ww, y = wh, window = at }))
-  hl.dispatch(hl.dsp.window.move({ x = ${place.x} + sw - (r.right or 0) - ${place.right} - ww, y = ${place.y} + sh - (r.bottom or 0) - ${place.raise} - wh, window = at }))`
+  hl.dispatch(hl.dsp.window.move({ x = ${place.x} + sw - (r.right or 0) - (${right}) - ww, y = ${place.y} + sh - (r.bottom or 0) - (${bottom}) - wh, window = at }))`
 }
 
-// ダチョウの上に出す。どの画面へ移っても付いてくる（pin）。ポインタは動かさない
+// ぺんぎんのそばに出す。どの画面へ移っても付いてくる（pin）。ポインタは動かさない
 // call は、呼ぶキーに付ける印（""、"CTRL"、"CTRL ALT"）。null なら呼ばずに出すだけ
 function show(mode, place, call) {
   return `function()

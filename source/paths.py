@@ -23,12 +23,6 @@ def twig_icons():
     return module
 
 
-def ghost_icon():
-    """tami1A84/ghost の、ゴーストのアイコンの元の絵。"""
-    repo = need('GHOST_REPO', ROOT.parent / 'ghost', 'tami1A84/ghost')
-    return repo / '.ghost' / 'materials' / 'app-icon-source.jpg'
-
-
 def round_font():
     return str(need('ROUND_FONT', '~/.local/share/fonts/MPLUSRounded1c-ExtraBold.ttf', 'M PLUS Rounded 1c ExtraBold'))
 
