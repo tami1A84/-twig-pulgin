@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "atwig.ghost",
   "name": "ゴースト",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "author": "@twig",
   "license": "MIT",
   "description": "デスクトップの隅で眠り、ときどき歩き回る電脳ぺんぎん。押すか「ねえねえ」と呼ぶと、その場で声で話せる。ときどき自分からも話す。",

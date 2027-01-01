@@ -47,7 +47,7 @@ Item {
   property var stand: null
 
   function place() {
-    var s = win.screen
+    var s = nest.screen
     return { monitor: s.name, x: s.x, y: s.y, width: s.width, height: s.height, edge: edge, side: side, r: at.r, b: at.b, w: tall.w, h: tall.h, neck: neck }
   }
 
@@ -316,7 +316,7 @@ Item {
     id: bubble
     active: !!root.spoken
     Bubble {
-      screen: win.screen
+      screen: nest.screen
       spot: Walk.beside(root.side, root.at, root.tall, root.room, root.neck, width, height, root.edge)
       text: root.spoken ? root.spoken.text : ""
       choices: root.spoken ? root.spoken.choices : []
@@ -379,21 +379,61 @@ Item {
   property var at: home
   // これから行くところ。空なら、いまいるところで休む
   property var way: []
-  // 窓を動かさずに歩ける、いちばん近い行き先
-  property var leg: null
-  // 窓の置き場所。この中を range だけ歩ける
-  property var stage: home
   property bool leftward: false
   property int stride: 0
 
-  readonly property var monitor: win.screen ? Hyprland.monitorFor(win.screen) : null
-  readonly property var room: Walk.area(win.screen ? win.screen.width : 0, win.screen ? win.screen.height : 0, monitor && monitor.lastIpcObject ? monitor.lastIpcObject.reserved : null)
+  readonly property var monitor: nest.screen ? Hyprland.monitorFor(nest.screen) : null
+  readonly property var room: Walk.area(nest.screen ? nest.screen.width : 0, nest.screen ? nest.screen.height : 0, monitor && monitor.lastIpcObject ? monitor.lastIpcObject.reserved : null)
   // いま見えているワークスペースに、窓があるか
   readonly property bool busy: !!monitor && !!monitor.activeWorkspace && monitor.activeWorkspace.toplevels.values.length > 0
 
+  // 透明な窓は2枚。休むとき用の、ぺんぎんの大きさの窓（nest）と、歩くあいだだけ道に敷く窓（path）。
+  // Hyprlandは、置いてある窓を動かすと0.3秒ほどかけてすべらせる。ぺんぎんを載せたまま動かすと、一瞬飛んで見える。
+  // だから、動かすのは空の窓だけ。落ち着くのを待ってから、ぺんぎんが立ち止まっているあいだに、同じ場所で載せ替える。
+  //   rest     nest に載っている
+  //   laying   道に窓を敷いて、落ち着くのを待っている（まだ nest に載っている）
+  //   path     path に載っている。歩けるのはこのときだけ
+  //   landing  空の nest を足もとへ運んで、落ち着くのを待っている（まだ path に載っている）
+  property string stage: "rest"
+  property var trail: null
+  property var perch: home
+  // 載せ替えた直後の少しのあいだは、両方に同じ絵を出しておく。片方だけが先に消えて、ちらつかないように
+  readonly property bool onNest: stage === "rest" || stage === "laying" || (seam.running && stage === "path")
+  readonly property bool onPath: stage === "path" || stage === "landing" || (seam.running && stage === "rest")
+  Timer { id: seam; interval: 150; onTriggered: root.shift() }
+  Timer { id: calm; interval: 800; onTriggered: root.shift() }
+
+  function shift() {
+    if (seam.running || calm.running) return
+    var fits = Walk.holds(trail, at, way, tall)
+    if (stage === "laying" && way.length > 0 && fits) {
+      stage = "path"
+      return seam.restart()
+    }
+    if (stage === "landing") {
+      stage = "rest"
+      return seam.restart()
+    }
+    if (stage === "path") {
+      if (way.length > 0 && fits) return
+      at = perch = { r: Math.round(at.r), b: Math.round(at.b) }
+      stage = "landing"
+      return calm.restart()
+    }
+    // 道の大きさが変わるときも、窓は動かさずに作り直す
+    trail = null
+    stage = "rest"
+    if (way.length === 0) return
+    trail = Walk.trail(at, way, tall)
+    stage = "laying"
+    calm.restart()
+  }
+  onWayChanged: shift()
+
   // 話しかけられているあいだは、その場で立ち止まる
   readonly property bool halted: called || !!spoken || heard.running
-  readonly property bool walking: way.length > 0 && !halted && !glance.running && !locked
+  readonly property bool walking: way.length > 0 && stage === "path" && !seam.running && !halted && !glance.running && !locked
+  onWalkingChanged: if (walking && way[0].r !== at.r) leftward = way[0].r > at.r
 
   function stroll(far) {
     if (way.length > 0 || halted || locked || Style.reduceMotion) return false
@@ -402,32 +442,27 @@ Item {
   }
   // 見えていないあいだ（ロック、画面の切り替え）に、隅へ戻す
   function settle() {
-    way = []
-    leg = null
+    seam.stop()
+    calm.stop()
     glance.stop()
-    at = stage = home
+    stage = "rest"
+    trail = null
+    at = perch = home
+    way = []
   }
   function step() {
-    if (!leg) {
-      leg = Walk.reach(at, way[0], win.range)
-      stage = Walk.stage(stage, at, leg, win.range, bird, room)
-      if (leg.r !== at.r) leftward = leg.r > at.r
-    }
-    var now = Walk.step(at, leg, bird.w * 27 / 780)
+    var now = Walk.step(at, way[0], bird.w * 27 / 780)
     at = { r: now.r, b: now.b }
     stride = (stride + 1) % strides
     if (!now.done) return
-    leg = null
-    if (now.r !== way[0].r || now.b !== way[0].b) return
-    way = way.slice(1)
     stride = 0
     glance.restart()
+    way = way.slice(1)
   }
-  onWayChanged: leg = null
   Timer {
     interval: 62
     repeat: true
-    running: root.walking && root.shown === root.last
+    running: root.walking && root.facing === 2
     onTriggered: root.step()
   }
   // 着いたら、少しあたりを見る
@@ -460,30 +495,43 @@ Item {
 
   // ── ぺんぎん ──
 
-  readonly property bool up: touch.containsMouse || linger.running || heard.running || called || !!spoken || way.length > 0 || glance.running
+  readonly property bool up: hovered || linger.running || heard.running || called || !!spoken || way.length > 0 || stage !== "rest" || glance.running
 
-  // 絵（art/penguin.png）のコマ。0が眠る姿、last が立つ姿で、その間が起きる途中。続けて、話す、聞く、歩く（右向き）
+  // 絵（art/penguin.png）のコマ。0が眠る姿、last が立つ姿で、その間が起きる途中。続けて、話す、聞く、横を向く途中、歩く（右向き）
   readonly property int last: 5
   readonly property int chat: 6
   readonly property int listen: 8
-  readonly property int pace: 9
+  readonly property int aside: 9
+  readonly property int pace: 10
   readonly property int strides: 12
   readonly property int count: pace + strides
   readonly property var bird: ({ w: Style.space(104), h: Math.round(Style.space(104) * 251 / 208) })
+  // 吹き出しのしっぽの分だけ、絵より高い
+  readonly property int tail: Style.space(9)
   // 吹き出しのしっぽまで入れた大きさと、顔の高さ（足もとから）
-  readonly property var tall: ({ w: bird.w, h: bird.h + win.tail })
+  readonly property var tall: ({ w: bird.w, h: bird.h + tail })
   readonly property int neck: Math.round(bird.h * 0.62)
   readonly property int edge: Style.space(12)
   // 小窓と吹き出しを、ぺんぎんのどちら側に出すか
   readonly property string side: Walk.side(at, tall, room, 348, 380 + edge)
 
+  // 向き。0が正面、1が横を向く途中、2が横。歩くときだけ横を向く
+  property int facing: 0
+  Timer {
+    interval: 70
+    repeat: true
+    running: root.shown === root.last && root.facing !== (root.walking ? 2 : 0)
+    onTriggered: root.facing += root.walking ? 1 : -1
+  }
+
+  readonly property bool hovered: nest.hovered || (path.item !== null && path.item.hovered)
   property int shown: 0
   // 起きているあいだのしぐさ。聞いているあいだは首をかしげ、話すあいだは頭を振る
   property int beat: 0
   readonly property bool chatty: !Style.reduceMotion && (talking || (called && (mode === "speaking" || mode === "thinking")))
   readonly property int pose: {
     if (shown !== last) return shown
-    if (walking) return pace + stride
+    if (facing > 0) return facing === 1 ? aside : pace + stride
     if (chatty) return [last, chat, last, chat + 1][beat % 4]
     return (called && mode === "listening") || heard.running ? listen : last
   }
@@ -492,7 +540,7 @@ Item {
   Timer {
     interval: root.up ? 60 : 70
     repeat: true
-    running: root.shown !== root.goal
+    running: root.shown !== root.goal && root.facing === 0
     triggeredOnStart: true
     // 動きを減らす設定では、間のコマを飛ばす。
     onTriggered: root.shown = Style.reduceMotion ? root.goal : root.shown + (root.up ? 1 : -1)
@@ -504,68 +552,85 @@ Item {
     onTriggered: root.beat++
   }
   Timer { id: linger; interval: 600 }
+  function leaveSoon() { linger.restart() }
 
-  PanelWindow {
-    id: win
+  Perch {
+    id: nest
+    ghost: root
     screen: root.stand || (Quickshell.screens.length > 0 ? Quickshell.screens[0] : null)
     visible: screen !== null
     onScreenChanged: root.settle()
+    box: ({ r: root.perch.r, b: root.perch.b, w: root.tall.w, h: root.tall.h })
+    here: root.onNest
+  }
+  LazyLoader {
+    id: path
+    active: root.trail !== null
+    Perch {
+      ghost: root
+      screen: nest.screen
+      box: root.trail || ({ r: 0, b: 0, w: root.tall.w, h: root.tall.h })
+      here: root.onPath
+    }
+  }
 
-    // 吹き出しのしっぽの分だけ、絵より高い
-    readonly property int tail: Style.space(9)
-    // ぺんぎんが、この窓を動かさずに歩ける広さ。
-    // 窓ごと1コマずつ動かすと、Hyprlandがそのたびに画面全体を描き直す。画面いっぱいの窓にすると、こちらが毎コマ全部を描き直す。
-    // 小さな窓の中を歩かせて、端まで来たときだけ窓を動かせば、描き直すのはまわりだけで済む。
-    readonly property var range: ({ r: Math.max(0, Math.min(Style.space(300), root.room.w - root.bird.w)), b: Math.max(0, Math.min(Style.space(150), root.room.h - root.tall.h)) })
+  // ぺんぎんを載せる、透明な窓。載っていないあいだ（here が false）は、何も描かず、何も押せない。
+  component Perch: PanelWindow {
+    id: win
+    required property var ghost
+    property var box: ({ r: 0, b: 0, w: 1, h: 1 })
+    property bool here: false
+    readonly property bool hovered: here && touch.containsMouse
 
     // キーボードは受け取らない。ふだんは全画面のウィンドウの下。呼ばれているあいだだけ、その上に出る。
     anchors { right: true; bottom: true }
-    margins { right: root.stage.r; bottom: root.stage.b }
-    implicitWidth: root.bird.w + range.r
-    implicitHeight: root.tall.h + range.b
+    margins { right: win.box.r; bottom: win.box.b }
+    implicitWidth: win.box.w
+    implicitHeight: win.box.h
     exclusiveZone: 0
     color: "transparent"
     WlrLayershell.namespace: "atwig-ghost"
-    WlrLayershell.layer: root.called ? WlrLayer.Overlay : WlrLayer.Top
+    WlrLayershell.layer: win.ghost.called ? WlrLayer.Overlay : WlrLayer.Top
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
 
     // ぺんぎんだけが押せる。ほかは後ろのウィンドウへ通す。
     // （item を渡すだけだと、親ごと動いたときに付いてこないので、場所を渡す）
-    mask: Region { x: figure.x + touch.x; y: figure.y + touch.y; width: touch.width; height: touch.height }
+    mask: Region { x: figure.x + touch.x; y: figure.y + touch.y; width: win.here ? touch.width : 0; height: win.here ? touch.height : 0 }
 
     Item {
       id: figure
-      x: Math.round(win.range.r - (root.at.r - root.stage.r))
-      y: Math.round(win.range.b - (root.at.b - root.stage.b))
-      width: root.bird.w
-      height: root.tall.h
+      visible: win.here
+      x: Math.round(win.box.r + win.box.w - win.ghost.tall.w - win.ghost.at.r)
+      y: Math.round(win.box.b + win.box.h - win.ghost.tall.h - win.ghost.at.b)
+      width: win.ghost.tall.w
+      height: win.ghost.tall.h
 
       MouseArea {
         id: touch
         x: Math.round(parent.width * 0.13)
         width: parent.width - x * 2
-        y: win.tail + Math.round(root.bird.h * (root.shown === 0 ? 0.22 : 0.05))
+        y: win.ghost.tail + Math.round(win.ghost.bird.h * (win.ghost.shown === 0 ? 0.22 : 0.05))
         height: parent.height - y
         hoverEnabled: true
         acceptedButtons: Qt.LeftButton | Qt.RightButton
         cursorShape: Qt.PointingHandCursor
-        onExited: linger.restart()
-        onClicked: function(mouse) { mouse.button === Qt.RightButton ? root.menu() : root.call() }
+        onExited: win.ghost.leaveSoon()
+        onClicked: function(mouse) { mouse.button === Qt.RightButton ? win.ghost.menu() : win.ghost.call() }
       }
 
       Item {
-        y: win.tail
-        width: root.bird.w
-        height: root.bird.h
+        y: win.ghost.tail
+        width: win.ghost.bird.w
+        height: win.ghost.bird.h
         clip: true
-        // 歩くコマは右向きだけなので、左へは裏返す
-        transform: Scale { origin.x: root.bird.w / 2; xScale: root.walking && root.leftward ? -1 : 1 }
+        // 横向きのコマは右向きだけなので、左へは裏返す
+        transform: Scale { origin.x: win.ghost.bird.w / 2; xScale: win.ghost.facing > 0 && win.ghost.leftward ? -1 : 1 }
 
         // コマを横に並べた1枚の絵を、コマの幅ずつずらす。
         Image {
-          x: -root.pose * root.bird.w
-          width: root.count * root.bird.w
-          height: root.bird.h
+          x: -win.ghost.pose * win.ghost.bird.w
+          width: win.ghost.count * win.ghost.bird.w
+          height: win.ghost.bird.h
           source: Qt.resolvedUrl("art/penguin.png")
           sourceSize.width: Math.ceil(width * win.devicePixelRatio)
           sourceSize.height: Math.ceil(height * win.devicePixelRatio)
@@ -575,17 +640,19 @@ Item {
 
       // 吹き出しのしっぽ。小窓にも、ひとりごとの吹き出しにも、同じ場所でつながる
       Item {
-        visible: (!!root.spoken || (root.called && !root.waking)) && root.shown === root.last
-        x: root.side === "top" ? Math.round((parent.width - width) / 2) : root.side === "left" ? 0 : parent.width - width
-        y: root.side === "top" ? 0 : parent.height - root.neck - Math.round(height / 2)
-        width: root.side === "top" ? win.tail * 2 : win.tail
-        height: root.side === "top" ? win.tail : win.tail * 2
+        readonly property string side: win.ghost.side
+        readonly property int tail: win.ghost.tail
+        visible: (!!win.ghost.spoken || (win.ghost.called && !win.ghost.waking)) && win.ghost.shown === win.ghost.last
+        x: side === "top" ? Math.round((parent.width - width) / 2) : side === "left" ? 0 : parent.width - width
+        y: side === "top" ? 0 : parent.height - win.ghost.neck - Math.round(height / 2)
+        width: side === "top" ? tail * 2 : tail
+        height: side === "top" ? tail : tail * 2
         clip: true
         Rectangle {
-          width: win.tail * 1.42
+          width: parent.tail * 1.42
           height: width
-          x: (root.side === "left" ? 0 : root.side === "right" ? parent.width : parent.width / 2) - width / 2
-          y: (root.side === "top" ? 0 : parent.height / 2) - height / 2
+          x: (parent.side === "left" ? 0 : parent.side === "right" ? parent.width : parent.width / 2) - width / 2
+          y: (parent.side === "top" ? 0 : parent.height / 2) - height / 2
           rotation: 45
           color: "#000000"
           border { width: 1; color: Qt.rgba(1, 1, 1, 0.22) }
