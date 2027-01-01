@@ -13,7 +13,8 @@ PanelWindow {
   property var choices: []
   // 文を1文字ずつ出す。声があるときは、声の長さに合わせる
   property int perChar: 55
-  property int lift: 0
+  // 置き場所。画面の右下から測る（Walk.js の beside）
+  property var spot: ({ r: 0, b: 0 })
   property bool hushable: true
   readonly property bool typing: shown < text.length
   readonly property bool hovered: hover.hovered
@@ -37,7 +38,7 @@ PanelWindow {
   readonly property color tint: "#e8f2b8"
 
   anchors { right: true; bottom: true }
-  margins { right: Style.space(12); bottom: lift }
+  margins { right: spot.r; bottom: spot.b }
   implicitWidth: card.width
   implicitHeight: card.height
   exclusiveZone: 0

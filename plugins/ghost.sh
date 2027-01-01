@@ -1,5 +1,5 @@
 #!/bin/bash
-# 画面の右下に、頭を地面に入れて待つゴーストを置く。
+# 画面の右下に、眠って待ち、ときどき歩き回るゴースト（電脳ぺんぎん）を置く。
 #   bash ghost.sh          置く（入れ直しても同じ）
 #   bash ghost.sh window   Super + Ctrl + G で呼び、大きい画面も小さく浮かぶようにする
 #   bash ghost.sh ear      「ねえねえ」と声をかけても呼べるようにする（ear try で調子を見る、ear back で外す）
@@ -20,7 +20,7 @@ back)
   if [[ -d $plugins/atwig.ghost ]]; then
     omarchy-shell shell setPluginEnabled atwig.ghost false >/dev/null || true
     rm -r "${plugins:?}/atwig.ghost"
-    rm -f "$state/ghost-quiet" "$state/ghost-ear"
+    rm -f "$state/ghost-quiet" "$state/ghost-ear" "$state/ghost-walk"
     rm -rf "${ear:?}"
     omarchy-shell shell rescanPlugins >/dev/null || true
     echo "隅のゴーストを外しました"
@@ -140,6 +140,8 @@ LUA
   fi
   mkdir -p "$plugins/atwig.ghost"
   cp -r "$here/atwig.ghost/." "$plugins/atwig.ghost/"
+  # 前の版の絵（ダチョウ）は、もう使わない
+  rm -f "$plugins/atwig.ghost/art/ostrich.png"
   omarchy-shell shell rescanPlugins >/dev/null
   for (( i = 0; i < 40; i++ )); do
     known atwig.ghost && break
